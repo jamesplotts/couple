@@ -11,6 +11,8 @@ It works with the engine's whole train: the route is planned for the entire cons
 - The menu item only shows when an engine is selected and the car isn't already in its train.
 - If neither end can be reached, the console says why.
 
+![Couple on a car's right-click menu](docs/menu.png)
+
 ## Install
 
 1. In Railroader, turn on **Preferences > Features > Experimental > Allow Unsafe DLL Mods**, then restart the game.
