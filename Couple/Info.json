@@ -1,0 +1,12 @@
+{
+  "identifier": "jamesplotts/couple",
+  "version": "__VERSION__",
+  "name": "Couple",
+  "author": "jamesplotts",
+  "url": "https://github.com/jamesplotts/couple",
+  "description": "Right-click a car and pick Couple: the selected engine's Auto Engineer takes the shortest route to whichever end of the car is nearer by track and couples to it.",
+  "assemblies": ["Couple.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.0"]
+  }
+}
