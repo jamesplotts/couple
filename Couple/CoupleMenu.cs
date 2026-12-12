@@ -70,25 +70,35 @@ namespace Couple
                     return;
                 IGraphView graph = Graph.Shared.Current;
                 PlacementPlan? best = null;
-                Car.End bestEnd = Car.End.F;
+                bool bestPreferred = false;
                 var reasons = new List<string>();
+                // The train end the engine is on: couple the car to the other end when that works,
+                // so it's added to the consist rather than put on the engine.
+                WaypointEnd? engineEnd = EngineEnd(loco);
+                WaypointEnd[] arriving = engineEnd.HasValue ? new[] { WaypointEnd.A, WaypointEnd.B } : new[] { WaypointEnd.Nearest };
                 foreach (Car.End end in new[] { Car.End.F, Car.End.R })
                 {
                     if (car[car.EndToLogical(end)].IsCoupled)
                         continue;
                     Location mark = PosedWaypoint.CouplerMark(graph, car, end);
                     BodyToward toward = WaypointPose.ToBodyToward(PosedWaypoint.CouplerBodySide(mark));
-                    PlacementPlan plan = PosedWaypoint.Plan(loco, graph, mark, car.id, WaypointEnd.Nearest, toward, null, end);
-                    if (plan.IsPlanned && plan.Waypoint.HasValue)
+                    foreach (WaypointEnd arrive in arriving)
                     {
-                        if (best == null || plan.RouteDistance < best.Value.RouteDistance)
+                        PlacementPlan plan = PosedWaypoint.Plan(loco, graph, mark, car.id, arrive, toward, null, end);
+                        if (!plan.IsPlanned || !plan.Waypoint.HasValue)
+                        {
+                            if (!string.IsNullOrEmpty(plan.Message))
+                                reasons.Add(plan.Message);
+                            continue;
+                        }
+                        bool preferred = engineEnd.HasValue && arrive != engineEnd.Value;
+                        if (best == null || (preferred && !bestPreferred)
+                            || (preferred == bestPreferred && plan.RouteDistance < best.Value.RouteDistance))
                         {
                             best = plan;
-                            bestEnd = end;
+                            bestPreferred = preferred;
                         }
                     }
-                    else if (!string.IsNullOrEmpty(plan.Message))
-                        reasons.Add(plan.Message);
                 }
                 if (best == null)
                 {
@@ -106,6 +116,16 @@ namespace Couple
                 ModEntry.Log?.Error("Couple: " + e);
                 Say("Couple: couldn't send the engine: " + e.Message);
             }
+        }
+
+        // Which end of the consist the engine is at (A: no cars coupled beyond it on its A side),
+        // or null when it's alone or in the middle of the train.
+        private static WaypointEnd? EngineEnd(BaseLocomotive loco)
+        {
+            bool carsA = loco[Car.LogicalEnd.A].IsCoupled, carsB = loco[Car.LogicalEnd.B].IsCoupled;
+            if (carsA == carsB)
+                return null;
+            return carsA ? WaypointEnd.B : WaypointEnd.A;
         }
 
         // When an end of the train is right at a free end of the car: a waypoint a few metres past

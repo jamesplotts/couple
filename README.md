@@ -4,7 +4,7 @@ A Railroader 0.6 mod: right-click a car, pick **Couple**.
 
 Select an engine, right-click any car, and pick **Couple** from the menu. The engine's Auto Engineer takes the shortest route to whichever free end of the car is nearer by track (going round by switches and reversing as needed) and couples to it, as if you'd placed a coupling waypoint on the car yourself.
 
-It works with the engine's whole train: the route is planned for the entire consist (its full length, through switches and reversals), and whichever end of the train comes up to the car couples to it.
+It works with the engine's whole train: the route is planned for the entire consist (its full length, through switches and reversals), and whichever end of the train comes up to the car couples to it. When the car could go on either end, it's added to the far end of the consist rather than the engine's end (the shortest such route), and goes on the engine's end only when that's the only way.
 
 - If the engine's train is right up against the car, it first pulls about 6 m away, then comes back to couple.
 - It keeps the speed the Auto Engineer already has, or 15 mph if it was off.
