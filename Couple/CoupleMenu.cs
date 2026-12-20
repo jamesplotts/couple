@@ -59,6 +59,8 @@ namespace Couple
 
         private const float Adjacent = 4f;      // a train end this close to the car needs room first
         private const float PullAway = 6f;
+        private const float MinPreferredDetour = 500f;
+        private const float MaxPreferredDetour = 1000f;
 
         // Orders the engine's Auto Engineer to the nearer free end of the car (by route) to couple.
         // Right up against the car, it first pulls a few metres away, then comes back to couple.
@@ -69,12 +71,16 @@ namespace Couple
                 if (!roomMade && TryPullAway(loco, car))
                     return;
                 IGraphView graph = Graph.Shared.Current;
-                PlacementPlan? best = null;
-                bool bestPreferred = false;
+                List<Car> train = loco.EnumerateCoupled().ToList();
+                float trainLen = AutoEngineerPlanner.CalculateTotalLength(train);
+                float maxDetour = UnityEngine.Mathf.Clamp(trainLen * 2.5f, MinPreferredDetour, MaxPreferredDetour);
+
+                PlacementPlan? bestAny = null;
+                PlacementPlan? bestPreferred = null;
                 var reasons = new List<string>();
-                // The train end the engine is on: couple the car to the other end when that works,
-                // so it's added to the consist rather than put on the engine.
-                WaypointEnd? engineEnd = EngineEnd(loco);
+                // The train end the engine block (loco + tender / MU power) is on: couple the car to
+                // the consist's far end when it has non-power cars and doesn't require a huge detour.
+                WaypointEnd? engineEnd = EngineEnd(train);
                 WaypointEnd[] arriving = engineEnd.HasValue ? new[] { WaypointEnd.A, WaypointEnd.B } : new[] { WaypointEnd.Nearest };
                 foreach (Car.End end in new[] { Car.End.F, Car.End.R })
                 {
@@ -91,15 +97,17 @@ namespace Couple
                                 reasons.Add(plan.Message);
                             continue;
                         }
-                        bool preferred = engineEnd.HasValue && arrive != engineEnd.Value;
-                        if (best == null || (preferred && !bestPreferred)
-                            || (preferred == bestPreferred && plan.RouteDistance < best.Value.RouteDistance))
-                        {
-                            best = plan;
-                            bestPreferred = preferred;
-                        }
+                        if (bestAny == null || plan.RouteDistance < bestAny.Value.RouteDistance)
+                            bestAny = plan;
+                        if (engineEnd.HasValue && arrive != engineEnd.Value
+                            && (bestPreferred == null || plan.RouteDistance < bestPreferred.Value.RouteDistance))
+                            bestPreferred = plan;
                     }
                 }
+                PlacementPlan? best = bestPreferred.HasValue && bestAny.HasValue
+                    && bestPreferred.Value.RouteDistance <= bestAny.Value.RouteDistance + maxDetour
+                    ? bestPreferred
+                    : bestAny;
                 if (best == null)
                 {
                     string why = reasons.Count > 0 ? reasons[0] : "both ends of it are already coupled";
@@ -118,14 +126,19 @@ namespace Couple
             }
         }
 
-        // Which end of the consist the engine is at (A: no cars coupled beyond it on its A side),
-        // or null when it's alone or in the middle of the train.
-        private static WaypointEnd? EngineEnd(BaseLocomotive loco)
+        // Which end of the consist the locomotive/tender power block sits at when pulling non-power
+        // cars, or null when running light (loco + tender / MU power only) or with power in the
+        // middle / at both ends.
+        private static WaypointEnd? EngineEnd(List<Car> train)
         {
-            bool carsA = loco[Car.LogicalEnd.A].IsCoupled, carsB = loco[Car.LogicalEnd.B].IsCoupled;
-            if (carsA == carsB)
+            if (train == null || train.Count < 2)
                 return null;
-            return carsA ? WaypointEnd.B : WaypointEnd.A;
+            bool IsPower(Car c) => c.CarType.IsLocomotive || c.CarType.IsTender;
+            bool endAPower = IsPower(train[0]);
+            bool endBPower = IsPower(train[train.Count - 1]);
+            if (endAPower == endBPower)
+                return null;
+            return endAPower ? WaypointEnd.A : WaypointEnd.B;
         }
 
         // When an end of the train is right at a free end of the car: a waypoint a few metres past
