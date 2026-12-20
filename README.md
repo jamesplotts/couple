@@ -15,6 +15,9 @@ It works with the engine's whole train: the route is planned for the entire cons
 
 ## Changelog
 
+### 0.1.2 (2026-12-20)
+- Restore the locomotive's previous Auto Engineer speed limit after a 6 m pull-away maneuver instead of leaving it stuck at 5 mph.
+
 ### 0.1.1 (2026-12-19)
 - Treat a steam locomotive + tender (or MU'd locomotives with no freight/passenger cars) as a light engine instead of a consist, so Couple takes the shortest route instead of sending a light steam locomotive kilometers away to a wye to couple tender-first.
 - Cap the consist-end preference detour (up to 2.5× train length, clamped to 500–1000 m) so trains with cars behind them also avoid multi-kilometer wye detours when the engine end is right next to the target car.

@@ -64,7 +64,7 @@ namespace Couple
 
         // Orders the engine's Auto Engineer to the nearer free end of the car (by route) to couple.
         // Right up against the car, it first pulls a few metres away, then comes back to couple.
-        internal static void Go(BaseLocomotive loco, Car car, bool roomMade = false)
+        internal static void Go(BaseLocomotive loco, Car car, bool roomMade = false, int? restoreMph = null)
         {
             try
             {
@@ -108,14 +108,16 @@ namespace Couple
                     && bestPreferred.Value.RouteDistance <= bestAny.Value.RouteDistance + maxDetour
                     ? bestPreferred
                     : bestAny;
+                var orders = new AutoEngineerOrdersHelper(loco, new AutoEngineerPersistence(loco.KeyValueObject));
                 if (best == null)
                 {
+                    if (restoreMph.HasValue && orders.Mode == AutoEngineerMode.Waypoint)
+                        orders.SetOrdersValue(null, null, restoreMph.Value, null, null);
                     string why = reasons.Count > 0 ? reasons[0] : "both ends of it are already coupled";
                     Say($"Couple: {loco.DisplayName} can't get to {car.DisplayName}: {why}");
                     return;
                 }
-                var orders = new AutoEngineerOrdersHelper(loco, new AutoEngineerPersistence(loco.KeyValueObject));
-                int mph = orders.Mode != AutoEngineerMode.Off && orders.Orders.MaxSpeedMph > 0 ? orders.Orders.MaxSpeedMph : DefaultMph;
+                int mph = restoreMph ?? (orders.Mode != AutoEngineerMode.Off && orders.Orders.MaxSpeedMph > 0 ? orders.Orders.MaxSpeedMph : DefaultMph);
                 orders.SetWaypointOrder(best.Value.Waypoint.Value, mph);
                 Say($"Couple: {loco.DisplayName} heading for {car.DisplayName} ({best.Value.RouteDistance:0} m) to couple.");
             }
@@ -175,8 +177,9 @@ namespace Couple
             if (UnityEngine.Vector3.Distance(graph.GetPosition(away), graph.GetPosition(far)) < PullAway * 0.5f)
                 return false;   // no room behind it: try straight in
             var orders = new AutoEngineerOrdersHelper(loco, new AutoEngineerPersistence(loco.KeyValueObject));
+            int restoreMph = orders.Mode != AutoEngineerMode.Off && orders.Orders.MaxSpeedMph > 0 ? orders.Orders.MaxSpeedMph : DefaultMph;
             orders.SetWaypointOrder(new OrderWaypoint(Graph.LocationToString(away), null), 5);
-            Watcher.Wait(loco, car);
+            Watcher.Wait(loco, car, restoreMph);
             Say($"Couple: {loco.DisplayName} is right up against {car.DisplayName}; pulling away {PullAway:0} m first.");
             return true;
         }
@@ -195,11 +198,11 @@ namespace Couple
     internal sealed class Watcher : UnityEngine.MonoBehaviour
     {
         private static Watcher _shared;
-        private readonly System.Collections.Generic.Dictionary<string, (Model.Car car, float since)> _waiting =
-            new System.Collections.Generic.Dictionary<string, (Model.Car, float)>();
+        private readonly System.Collections.Generic.Dictionary<string, (Model.Car car, float since, int restoreMph)> _waiting =
+            new System.Collections.Generic.Dictionary<string, (Model.Car, float, int)>();
         private float _next;
 
-        internal static void Wait(Model.BaseLocomotive loco, Model.Car car)
+        internal static void Wait(Model.BaseLocomotive loco, Model.Car car, int restoreMph)
         {
             if (_shared == null)
             {
@@ -207,7 +210,7 @@ namespace Couple
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 _shared = go.AddComponent<Watcher>();
             }
-            _shared._waiting[loco.id] = (car, UnityEngine.Time.realtimeSinceStartup);
+            _shared._waiting[loco.id] = (car, UnityEngine.Time.realtimeSinceStartup, restoreMph);
         }
 
         internal static void Stop()
@@ -224,7 +227,7 @@ namespace Couple
             _next = UnityEngine.Time.realtimeSinceStartup + 0.5f;
             foreach (string id in new System.Collections.Generic.List<string>(_waiting.Keys))
             {
-                var (car, since) = _waiting[id];
+                var (car, since, restoreMph) = _waiting[id];
                 if (!TrainController.Shared.TryGetCarForId(id, out Model.Car found) || !(found is Model.BaseLocomotive loco) || car == null
                     || UnityEngine.Time.realtimeSinceStartup - since > 180f)
                 {
@@ -240,7 +243,7 @@ namespace Couple
                 if (orders.Orders.Waypoint.HasValue || UnityEngine.Mathf.Abs(loco.velocity) > 0.05f)
                     continue;
                 _waiting.Remove(id);
-                Coupler.Go(loco, car, roomMade: true);
+                Coupler.Go(loco, car, roomMade: true, restoreMph: restoreMph);
             }
         }
     }
